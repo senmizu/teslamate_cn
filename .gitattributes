@@ -1,0 +1,7 @@
+# 补丁必须原样保存，避免 Windows 下 CRLF 转换导致 git am 失败
+*.patch   -text
+*.sh      text eol=lf
+PATCHSET  text eol=lf
+*.yml     text eol=lf
+*.ps1     text eol=crlf
+*.cmd     text eol=crlf

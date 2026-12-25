@@ -1,0 +1,134 @@
+name: build
+
+# 引用目录 teslamate/（官方 release tag）+ patches/ → ghcr.io/<owner>/teslamate_cn[/grafana]:<tag>-<PATCHSET>
+on:
+  push:
+    branches: [main]
+    paths: ["patches/**", "teslamate", "PATCHSET", ".github/workflows/build.yml"]
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "current = 基于当前引用打包；latest = 升级引用到官方最新 release 后打包"
+        type: choice
+        options: [current, latest]
+        default: current
+      tag:
+        description: "mode=latest 时可指定官方 tag（留空 = 最新 release）"
+        required: false
+  # 如需每天自动跟进官方新版本，取消注释（无新版本时自动跳过）
+  # schedule:
+  #   - cron: "0 19 * * *"
+
+permissions:
+  contents: write
+  packages: write
+  issues: write
+
+concurrency:
+  group: build
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/${{ github.repository_owner }}/teslamate_cn
+  GRAFANA_IMAGE: ghcr.io/${{ github.repository_owner }}/teslamate_cn/grafana
+  PLATFORMS: linux/amd64          # 需要 ARM 时改为 linux/amd64,linux/arm64（QEMU 编译较慢）
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - name: Resolve reference
+        id: v
+        run: |
+          CUR=$(./tm.sh ref)
+          MODE="${{ inputs.mode }}"
+          [ "${{ github.event_name }}" = "schedule" ] && MODE=latest
+          [ -z "$MODE" ] && MODE=current
+          TARGET="$CUR"
+          if [ "$MODE" = latest ]; then
+            TARGET="${{ inputs.tag }}"; [ -z "$TARGET" ] && TARGET=$(./tm.sh latest)
+          fi
+          SKIP=false
+          [ "${{ github.event_name }}" = "schedule" ] && [ "$TARGET" = "$CUR" ] && SKIP=true
+          { echo "cur=$CUR"; echo "target=$TARGET"; echo "skip=$SKIP"
+            echo "bump=$([ "$TARGET" != "$CUR" ] && echo true || echo false)"
+            echo "ver=$TARGET-$(tr -d '[:space:]' < PATCHSET)"; } >> "$GITHUB_OUTPUT"
+          echo "引用 $CUR → $TARGET（mode=$MODE, skip=$SKIP）" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Bump reference
+        if: steps.v.outputs.skip != 'true' && steps.v.outputs.bump == 'true'
+        run: ./tm.sh sync "${{ steps.v.outputs.target }}"
+
+      - name: Merge patches
+        id: patch
+        if: steps.v.outputs.skip != 'true'
+        run: ./tm.sh apply
+
+      - uses: docker/setup-qemu-action@v3
+        if: steps.v.outputs.skip != 'true'
+      - uses: docker/setup-buildx-action@v3
+        if: steps.v.outputs.skip != 'true'
+      - uses: docker/login-action@v3
+        if: steps.v.outputs.skip != 'true'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Build teslamate
+        if: steps.v.outputs.skip != 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: teslamate
+          platforms: ${{ env.PLATFORMS }}
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:${{ steps.v.outputs.ver }}
+            ${{ env.IMAGE }}:latest
+          cache-from: type=gha,scope=teslamate
+          cache-to: type=gha,mode=max,scope=teslamate
+
+      - name: Build grafana
+        if: steps.v.outputs.skip != 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: teslamate/grafana
+          platforms: ${{ env.PLATFORMS }}
+          push: true
+          tags: |
+            ${{ env.GRAFANA_IMAGE }}:${{ steps.v.outputs.ver }}
+            ${{ env.GRAFANA_IMAGE }}:latest
+
+      - name: Commit reference bump
+        if: steps.v.outputs.skip != 'true' && steps.v.outputs.bump == 'true'
+        run: |
+          git -C teslamate checkout -q --detach "refs/tags/${{ steps.v.outputs.target }}"
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add teslamate
+          git commit -m "chore: bump teslamate ${{ steps.v.outputs.cur }} → ${{ steps.v.outputs.target }}"
+          git push
+
+      - name: Open issue on merge failure
+        if: failure() && steps.patch.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TITLE="补丁无法合并到 ${{ steps.v.outputs.target }}"
+          gh issue list --state open --search "$TITLE in:title" --json number --jq '.[0].number' | grep -q . && exit 0
+          gh issue create --title "$TITLE" --body "$(cat <<MSG
+          CI 合并补丁失败：${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+          本地处理（Windows 用 .\\tm.cmd，Linux/macOS 用 ./tm.sh）：
+          \`\`\`
+          tm sync ${{ steps.v.outputs.target }}
+          tm apply        # 解决冲突 → git add → tm continue
+          tm build        # 本地验证
+          tm export       # 递增 PATCHSET 后 commit & push，线上自动发布
+          \`\`\`
+          MSG
+          )"
