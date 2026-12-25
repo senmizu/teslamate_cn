@@ -7,9 +7,9 @@ Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
 
 Grafana 地图使用默认底图（由 grafana.ini 配置），行程轨迹按速度着色
----
+
 diff --git a/grafana/dashboards/charging-stats.json b/grafana/dashboards/charging-stats.json
-index 5fa0ebca..818579e1 100644
+index c56ac44ff..7821c0291 100644
 --- a/grafana/dashboards/charging-stats.json
 +++ b/grafana/dashboards/charging-stats.json
 @@ -1253,7 +1253,7 @@
@@ -22,10 +22,10 @@ index 5fa0ebca..818579e1 100644
          "controls": {
            "mouseWheelZoom": true,
 diff --git a/grafana/dashboards/internal/charge-details.json b/grafana/dashboards/internal/charge-details.json
-index e86a4178..8e8d3996 100644
+index 74f3f4f6c..b36753538 100644
 --- a/grafana/dashboards/internal/charge-details.json
 +++ b/grafana/dashboards/internal/charge-details.json
-@@ -923,7 +923,7 @@
+@@ -924,7 +924,7 @@
          "basemap": {
            "config": {},
            "name": "Layer 0",
@@ -35,10 +35,10 @@ index e86a4178..8e8d3996 100644
          "controls": {
            "mouseWheelZoom": true,
 diff --git a/grafana/dashboards/internal/drive-details.json b/grafana/dashboards/internal/drive-details.json
-index b527d105..041c7df5 100644
+index 96b5c259a..37a1b123b 100644
 --- a/grafana/dashboards/internal/drive-details.json
 +++ b/grafana/dashboards/internal/drive-details.json
-@@ -526,9 +526,25 @@
+@@ -527,9 +527,25 @@
            "thresholds": {
              "mode": "absolute",
              "steps": [
@@ -65,7 +65,7 @@ index b527d105..041c7df5 100644
                }
              ]
            }
-@@ -547,7 +563,7 @@
+@@ -548,7 +564,7 @@
          "basemap": {
            "config": {},
            "name": "Layer 0",
@@ -74,7 +74,7 @@ index b527d105..041c7df5 100644
          },
          "controls": {
            "mouseWheelZoom": true,
-@@ -563,7 +579,7 @@
+@@ -564,7 +580,7 @@
                "arrow": 0,
                "style": {
                  "color": {
@@ -83,7 +83,7 @@ index b527d105..041c7df5 100644
                  },
                  "lineWidth": 2,
                  "opacity": 1,
-@@ -628,7 +644,7 @@
+@@ -629,7 +645,7 @@
            "editorMode": "code",
            "format": "time_series",
            "rawQuery": true,
@@ -93,7 +93,7 @@ index b527d105..041c7df5 100644
            "sql": {
              "columns": [
 diff --git a/grafana/dashboards/trip.json b/grafana/dashboards/trip.json
-index 8bb6d1e3..52bfe7ba 100644
+index 42872261d..3263040f0 100644
 --- a/grafana/dashboards/trip.json
 +++ b/grafana/dashboards/trip.json
 @@ -103,7 +103,7 @@
@@ -105,6 +105,17 @@ index 8bb6d1e3..52bfe7ba 100644
          },
          "controls": {
            "mouseWheelZoom": true,
--- 
-2.0
 
+diff --git a/grafana/dashboards/visited.json b/grafana/dashboards/visited.json
+index a32b2a1ee..44091b425 100644
+--- a/grafana/dashboards/visited.json
++++ b/grafana/dashboards/visited.json
+@@ -639,7 +639,7 @@
+         "basemap": {
+           "config": {},
+           "name": "Layer 0",
+-          "type": "osm-standard"
++          "type": "default"
+         },
+         "controls": {
+           "mouseWheelZoom": true,
