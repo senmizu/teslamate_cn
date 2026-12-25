@@ -1,6 +1,6 @@
 ﻿<#
   teslamate_cn 维护工具（Windows PowerShell 5.1 / PowerShell 7）
-  官方引用目录 teslamate/（git submodule，固定在某个 release tag）+ patches/
+  官方引用目录 teslamate/（git submodule，固定在某个 release tag）+ patches/ + grafana-map/
   用法: .\tm.cmd <命令> [参数]
 #>
 param(
@@ -13,11 +13,13 @@ $ErrorActionPreference = 'Continue'
 $OutputEncoding = [Text.Encoding]::UTF8
 Set-Location -LiteralPath $PSScriptRoot
 
+$ROOT     = $PSScriptRoot
 $SUB      = 'teslamate'
 $URL      = if ($env:UPSTREAM_URL) { $env:UPSTREAM_URL } else { 'https://github.com/teslamate-org/teslamate.git' }
 $PATCHSET = (Get-Content -LiteralPath 'PATCHSET' -Raw).Trim()
 $GIT_ID   = @('-c', 'user.name=teslamate_cn', '-c', 'user.email=teslamate_cn@users.noreply.github.com')
 $NO_CRLF  = @('-c', 'core.autocrlf=false', '-c', 'core.eol=lf')   # 官方源码保持 LF，避免补丁错位和容器脚本损坏
+$UTF8     = New-Object System.Text.UTF8Encoding($false)
 $script:rc = 0
 
 function Die([string]$Msg) { Write-Host "!! $Msg" -ForegroundColor Red; exit 1 }
@@ -142,15 +144,46 @@ function Cmd-Export {
   Write-Host ">> 发布前请递增 PATCHSET（当前 ${PATCHSET}），然后 commit & push"
 }
 
-# 本地构建（使用引用目录当前工作区）
+# 构建前：按 grafana-map/ 改写地图面板（提交到 cn-build 分支）
+function Cmd-Map {
+  if (-not (Get-Command jq -ErrorAction SilentlyContinue)) { Die '需要 jq：winget install jqlang.jq（安装后重开终端）' }
+  if (-not (GitOut @('-C', $SUB, 'rev-parse', '-q', '--verify', 'cn'))) { Die '请先 .\tm.cmd apply' }
+  if (GitOut @('-C', $SUB, 'status', '--porcelain')) { Die "$SUB 有未提交改动，请先在 cn 分支 commit" }
+  GitRun @('-C', $SUB, 'checkout', '-q', '-B', 'cn-build', 'cn')
+  $cfg = Join-Path $ROOT 'grafana-map\layers.json'
+  $jqf = Join-Path $ROOT 'grafana-map\apply.jq'
+  $n = 0
+  foreach ($f in Get-ChildItem -LiteralPath (Join-Path $ROOT "$SUB\grafana\dashboards") -Recurse -Filter '*.json' -File) {
+    $out = & jq --slurpfile m $cfg -f $jqf $f.FullName
+    if ($LASTEXITCODE -ne 0) { Die "jq 处理失败：$($f.FullName)" }
+    [IO.File]::WriteAllText($f.FullName, (($out -join "`n") + "`n"), $UTF8)
+    $c = & jq --arg t geomap '[..|objects|select(.type==$t)]|length' $f.FullName
+    $n += [int]"$c"
+  }
+  if ($n -eq 0) { Die '未找到任何 geomap 面板，请检查官方仪表盘结构' }
+  Copy-Item -LiteralPath (Join-Path $ROOT 'grafana-map\cn-entrypoint.sh') -Destination (Join-Path $ROOT "$SUB\grafana\cn-entrypoint.sh") -Force
+  $append = [IO.File]::ReadAllText((Join-Path $ROOT 'grafana-map\Dockerfile.append')).Replace("`r`n", "`n")
+  [IO.File]::AppendAllText((Join-Path $ROOT "$SUB\grafana\Dockerfile"), $append, $UTF8)
+  GitRun @('-C', $SUB, 'add', '-A', 'grafana')
+  GitRun ($GIT_ID + @('-C', $SUB, 'commit', '-q', '-m', 'cn-build: grafana map layers'))
+  Write-Host ">> 已改写 $n 个地图面板（$SUB 分支 cn-build）" -ForegroundColor Green
+}
+
+# 本地构建验证（cn 分支 + 地图改写）
 function Cmd-Build {
   if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { Die '未找到 docker，请先安装并启动 Docker Desktop' }
   $v = "$(Ref)-$PATCHSET-local"
+  Cmd-Map
+  $ok = $true
   & docker build -t "teslamate_cn:$v" $SUB
-  if ($LASTEXITCODE -ne 0) { Die 'teslamate 镜像构建失败' }
-  & docker build -t "teslamate_cn/grafana:$v" -f (Join-Path $SUB 'grafana\Dockerfile') $SUB
-  if ($LASTEXITCODE -ne 0) { Die 'grafana 镜像构建失败' }
-  Write-Host ">> 本地镜像 teslamate_cn:$v / teslamate_cn/grafana:$v" -ForegroundColor Green
+  if ($LASTEXITCODE -ne 0) { $ok = $false }
+  if ($ok) {
+    & docker build -t "teslamate_cn/grafana:$v" -f (Join-Path $SUB 'grafana\Dockerfile') $SUB
+    if ($LASTEXITCODE -ne 0) { $ok = $false }
+  }
+  GitRun @('-C', $SUB, 'checkout', '-q', 'cn')
+  if (-not $ok) { Die '镜像构建失败' }
+  Write-Host ">> 本地镜像 teslamate_cn:$v / teslamate_cn/grafana:${v}（grafana 运行时需设置 TIANDITU_TK）" -ForegroundColor Green
 }
 
 function Cmd-Status {
@@ -164,6 +197,7 @@ switch ($Command) {
   'apply'    { Cmd-Apply }
   'continue' { Cmd-Continue }
   'export'   { Cmd-Export }
+  'map'      { Cmd-Map }
   'build'    { Cmd-Build }
   'status'   { Cmd-Status }
   'ref'      { Ref }
@@ -175,7 +209,8 @@ switch ($Command) {
   sync [tag|latest]  更新引用目录 teslamate\ 到指定官方 tag（默认最新 release）
   apply              在 teslamate\ 建 cn 分支并应用 patches\
   continue           解决冲突后继续应用补丁
-  build              本地构建镜像验证（需 Docker Desktop）
+  map                构建前改写 grafana 地图面板（build 会自动调用，需 jq）
+  build              本地构建镜像验证（需 Docker Desktop，改动需先 commit）
   export             把 cn 分支提交导出为 patches\，引用目录复位到 tag
   status | ref | latest | version
 '@

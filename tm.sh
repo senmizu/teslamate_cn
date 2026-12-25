@@ -66,11 +66,31 @@ cmd_export(){                                                     # cn 分支提
   echo ">> 发布前请递增 PATCHSET（当前 $PATCHSET），然后 commit & push"
 }
 
-cmd_build(){                                                      # 本地构建（使用引用目录当前工作区）
+cmd_map(){                                                        # 构建前：按 grafana-map/ 改写地图面板（提交到 cn-build 分支）
+  command -v jq >/dev/null || die "需要 jq"
+  sub rev-parse -q --verify cn >/dev/null || die "请先 ./tm.sh apply"
+  [[ -z "$(sub status --porcelain)" ]] || die "$SUB 有未提交改动，请先在 cn 分支 commit"
+  sub checkout -q -B cn-build cn
+  local n=0 c f
+  while IFS= read -r -d '' f; do
+    jq --slurpfile m grafana-map/layers.json -f grafana-map/apply.jq "$f" > "$f.tmp" && mv "$f.tmp" "$f"
+    c=$(jq --arg t geomap '[..|objects|select(.type==$t)]|length' "$f"); n=$((n+c))
+  done < <(find "$SUB/grafana/dashboards" -name '*.json' -print0)
+  (( n > 0 )) || die "未找到任何 geomap 面板，请检查官方仪表盘结构"
+  cp grafana-map/cn-entrypoint.sh "$SUB/grafana/cn-entrypoint.sh"
+  cat grafana-map/Dockerfile.append >> "$SUB/grafana/Dockerfile"
+  sub add -A grafana
+  sub "${GIT_ID[@]}" commit -q -m "cn-build: grafana map layers"
+  echo ">> 已改写 $n 个地图面板（$SUB 分支 cn-build）"
+}
+
+cmd_build(){                                                      # 本地构建验证（cn 分支 + 地图改写）
   local v; v="$(ref)-$PATCHSET-local"
+  cmd_map
+  trap 'sub checkout -q cn' EXIT
   docker build -t "teslamate_cn:$v" "$SUB"
   docker build -t "teslamate_cn/grafana:$v" -f "$SUB/grafana/Dockerfile" "$SUB"
-  echo ">> 本地镜像 teslamate_cn:$v / teslamate_cn/grafana:$v"
+  echo ">> 本地镜像 teslamate_cn:$v / teslamate_cn/grafana:$v（grafana 运行时需设置 TIANDITU_TK）"
 }
 
 cmd_status(){
@@ -83,6 +103,7 @@ case "${1:-help}" in
   apply)    cmd_apply ;;
   continue) cmd_continue ;;
   export)   cmd_export ;;
+  map)      cmd_map ;;
   build)    cmd_build ;;
   status)   cmd_status ;;
   ref)      ref ;;
@@ -93,7 +114,8 @@ case "${1:-help}" in
   sync [tag|latest]  更新引用目录 teslamate/ 到指定官方 tag（默认最新 release）
   apply              在 teslamate/ 建 cn 分支并应用 patches/
   continue           解决冲突后继续应用补丁
-  build              本地构建镜像验证
+  map                构建前改写 grafana 地图面板（CI 使用；build 会自动调用）
+  build              本地构建镜像验证（需 commit 后执行）
   export             把 cn 分支提交导出为 patches/，引用目录复位到 tag
   status | ref | latest | version
 H

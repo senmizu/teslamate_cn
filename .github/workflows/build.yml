@@ -4,7 +4,7 @@ name: build
 on:
   push:
     branches: [main]
-    paths: ["patches/**", "teslamate", "PATCHSET", ".github/workflows/build.yml"]
+    paths: ["patches/**", "grafana-map/**", "teslamate", "PATCHSET", ".github/workflows/build.yml"]
   workflow_dispatch:
     inputs:
       mode:
@@ -44,13 +44,13 @@ jobs:
       - name: Resolve reference
         id: v
         run: |
-          CUR=$(./tm.sh ref)
+          CUR=$(bash tm.sh ref)
           MODE="${{ inputs.mode }}"
           [ "${{ github.event_name }}" = "schedule" ] && MODE=latest
           [ -z "$MODE" ] && MODE=current
           TARGET="$CUR"
           if [ "$MODE" = latest ]; then
-            TARGET="${{ inputs.tag }}"; [ -z "$TARGET" ] && TARGET=$(./tm.sh latest)
+            TARGET="${{ inputs.tag }}"; [ -z "$TARGET" ] && TARGET=$(bash tm.sh latest)
           fi
           SKIP=false
           [ "${{ github.event_name }}" = "schedule" ] && [ "$TARGET" = "$CUR" ] && SKIP=true
@@ -61,12 +61,17 @@ jobs:
 
       - name: Bump reference
         if: steps.v.outputs.skip != 'true' && steps.v.outputs.bump == 'true'
-        run: ./tm.sh sync "${{ steps.v.outputs.target }}"
+        run: bash tm.sh sync "${{ steps.v.outputs.target }}"
 
       - name: Merge patches
         id: patch
         if: steps.v.outputs.skip != 'true'
-        run: ./tm.sh apply
+        run: bash tm.sh apply
+
+      - name: Grafana map layers
+        id: map
+        if: steps.v.outputs.skip != 'true'
+        run: bash tm.sh map
 
       - uses: docker/setup-qemu-action@v3
         if: steps.v.outputs.skip != 'true'
@@ -115,14 +120,14 @@ jobs:
           git push
 
       - name: Open issue on merge failure
-        if: failure() && steps.patch.outcome == 'failure'
+        if: failure() && (steps.patch.outcome == 'failure' || steps.map.outcome == 'failure')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TITLE="补丁无法合并到 ${{ steps.v.outputs.target }}"
+          TITLE="补丁/地图改写无法应用到 ${{ steps.v.outputs.target }}"
           gh issue list --state open --search "$TITLE in:title" --json number --jq '.[0].number' | grep -q . && exit 0
           gh issue create --title "$TITLE" --body "$(cat <<MSG
-          CI 合并补丁失败：${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          CI 合并补丁或改写地图面板失败：${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
 
           本地处理（Windows 用 .\\tm.cmd，Linux/macOS 用 ./tm.sh）：
           \`\`\`

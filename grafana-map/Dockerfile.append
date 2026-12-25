@@ -1,0 +1,12 @@
+
+# ---- teslamate_cn：地图 key 运行时注入（由 tm map 追加到官方 grafana/Dockerfile 末尾）----
+USER root
+COPY grafana/cn-entrypoint.sh /cn-entrypoint.sh
+RUN chmod 755 /cn-entrypoint.sh \
+ && for d in dashboards dashboards_internal dashboards_reports; do \
+      mkdir -p /usr/share/teslamate_cn/$d \
+      && cp -a /$d/. /usr/share/teslamate_cn/$d/ \
+      && chown -R grafana /$d; \
+    done
+USER grafana
+ENTRYPOINT ["/cn-entrypoint.sh"]

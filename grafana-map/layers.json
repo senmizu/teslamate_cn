@@ -1,0 +1,24 @@
+{
+  "basemap": {
+    "type": "xyz",
+    "name": "天地图矢量",
+    "config": {
+      "url": "https://t0.tianditu.gov.cn/vec_w/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=vec&STYLE=default&TILEMATRIXSET=w&FORMAT=tiles&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&tk=__TIANDITU_TK__",
+      "attribution": "天地图",
+      "maxZoom": 18
+    }
+  },
+  "layers": [
+    {
+      "type": "xyz",
+      "name": "天地图标注",
+      "config": {
+        "url": "https://t0.tianditu.gov.cn/cva_w/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=cva&STYLE=default&TILEMATRIXSET=w&FORMAT=tiles&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&tk=__TIANDITU_TK__",
+        "attribution": "天地图",
+        "maxZoom": 18
+      },
+      "opacity": 1,
+      "tooltip": false
+    }
+  ]
+}

@@ -1,0 +1,59 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: senmizu <senmizu@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 00:00:00 +0800
+Subject: [PATCH] DRIVE_SPEED_COLOR
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+行程详情地图轨迹按速度分段着色（<10 深红 / <30 橙 / <50 黄 / <70 绿 / ≥70 深绿）
+---
+diff --git a/grafana/dashboards/internal/drive-details.json b/grafana/dashboards/internal/drive-details.json
+index b527d105..041c7df5 100644
+--- a/grafana/dashboards/internal/drive-details.json
++++ b/grafana/dashboards/internal/drive-details.json
+@@ -526,9 +526,25 @@
+           "thresholds": {
+             "mode": "absolute",
+             "steps": [
++              {
++                "color": "dark-red",
++                "value": null
++              },
++              {
++                "color": "dark-orange",
++                "value": 10
++              },
++              {
++                "color": "dark-yellow",
++                "value": 30
++              },
+               {
+                 "color": "green",
+-                "value": 0
++                "value": 50
++              },
++              {
++                "color": "dark-green",
++                "value": 70
+               }
+             ]
+           }
+@@ -563,7 +579,7 @@
+               "arrow": 0,
+               "style": {
+                 "color": {
+-                  "fixed": "dark-blue"
++                  "field": "speed_kmh"
+                 },
+                 "lineWidth": 2,
+                 "opacity": 1,
+@@ -628,7 +644,7 @@
+           "editorMode": "code",
+           "format": "time_series",
+           "rawQuery": true,
+-          "rawSql": "SELECT\n  $__time(date),\n  latitude,\n  longitude\nFROM positions\nWHERE \n  car_id = $car_id AND \n  $__timeFilter(date)\nORDER BY \n  date ASC",
++          "rawSql": "SELECT\n  $__time(date),\n  convert_km(speed::numeric, '$length_unit') AS speed_${length_unit}h,\n  latitude,\n  longitude\nFROM positions\nWHERE \n  car_id = $car_id AND \n  $__timeFilter(date)\nORDER BY \n  date ASC",
+           "refId": "A",
+           "sql": {
+             "columns": [
