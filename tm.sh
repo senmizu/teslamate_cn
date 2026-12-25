@@ -69,7 +69,7 @@ cmd_export(){                                                     # cn 分支提
 cmd_build(){                                                      # 本地构建（使用引用目录当前工作区）
   local v; v="$(ref)-$PATCHSET-local"
   docker build -t "teslamate_cn:$v" "$SUB"
-  docker build -t "teslamate_cn/grafana:$v" "$SUB/grafana"
+  docker build -t "teslamate_cn/grafana:$v" -f "$SUB/grafana/Dockerfile" "$SUB"
   echo ">> 本地镜像 teslamate_cn:$v / teslamate_cn/grafana:$v"
 }
 

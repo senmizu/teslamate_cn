@@ -148,7 +148,7 @@ function Cmd-Build {
   $v = "$(Ref)-$PATCHSET-local"
   & docker build -t "teslamate_cn:$v" $SUB
   if ($LASTEXITCODE -ne 0) { Die 'teslamate 镜像构建失败' }
-  & docker build -t "teslamate_cn/grafana:$v" (Join-Path $SUB 'grafana')
+  & docker build -t "teslamate_cn/grafana:$v" -f (Join-Path $SUB 'grafana\Dockerfile') $SUB
   if ($LASTEXITCODE -ne 0) { Die 'grafana 镜像构建失败' }
   Write-Host ">> 本地镜像 teslamate_cn:$v / teslamate_cn/grafana:$v" -ForegroundColor Green
 }

@@ -96,7 +96,8 @@ jobs:
         if: steps.v.outputs.skip != 'true'
         uses: docker/build-push-action@v6
         with:
-          context: teslamate/grafana
+          context: teslamate
+          file: teslamate/grafana/Dockerfile
           platforms: ${{ env.PLATFORMS }}
           push: true
           tags: |
